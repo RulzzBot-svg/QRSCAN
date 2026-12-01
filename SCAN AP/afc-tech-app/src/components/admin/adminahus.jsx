@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { API } from "../../api/api";
-import { deleteAdminAhus, fetchFiltersByAhuIds } from "../../api/admin";
+import { deleteAdminAhus, deleteAdminFilters, fetchFiltersByAhuIds } from "../../api/admin";
 import { allSelectableFilterObjects } from "../../utils/filterSelection";
 import AdminFilterEditorInline from "./adminInlineEditor";
 import SupervisorSignoff from "../common/SupervisorSignoff";
@@ -203,10 +203,25 @@ function AdminAHUs() {
     return [hit, ...list.filter((a) => a !== hit)];
   }, [ahus, ahuQuery, selectedHospitalKey, focusedAhuId]);
 
-  const selectedAhus = useMemo(
-    () => filtered.filter((a) => selected[a.id] || selected[String(a.id)]),
-    [filtered, selected]
-  );
+  const selectedFilterRows = useMemo(() => {
+    const ahuById = new Map((ahus || []).map((a) => [String(a.id), a]));
+    const rows = [];
+    for (const [ahuId, arr] of Object.entries(selectedFiltersForQB || {})) {
+      const ahu = ahuById.get(String(ahuId));
+      for (const f of arr || []) {
+        if (f?.id == null || String(f.id).startsWith("new-")) continue;
+        rows.push({
+          id: f.id,
+          ahu_id: ahuId,
+          ahu_name: ahu?.name || ahuId,
+          phase: f.phase,
+          part_number: f.part_number,
+          size: f.size,
+        });
+      }
+    }
+    return rows;
+  }, [selectedFiltersForQB, ahus]);
 
   const visibleAhusList = useMemo(
     () => filtered.slice(0, visibleAhus),
@@ -309,6 +324,55 @@ function AdminAHUs() {
     const list = (rows || []).filter(Boolean);
     if (!list.length) return;
     setDeleteConfirm({ ahus: list });
+  };
+
+  const askDeleteFilters = (rows) => {
+    const list = (rows || []).filter(Boolean);
+    if (!list.length) return;
+    setDeleteConfirm({ filters: list });
+  };
+
+  const confirmDeleteFilters = async () => {
+    const list = deleteConfirm?.filters || [];
+    if (!list.length) return;
+    setDeleting(true);
+    try {
+      await deleteAdminFilters(list.map((f) => f.id));
+      const gone = new Set(list.map((f) => String(f.id)));
+      const ahuIds = new Set(list.map((f) => String(f.ahu_id)));
+      setSelectedFiltersForQB((prev) => {
+        const next = { ...prev };
+        for (const ahuId of Object.keys(next)) {
+          const kept = (next[ahuId] || []).filter((f) => !gone.has(String(f.id)));
+          if (kept.length) next[ahuId] = kept;
+          else delete next[ahuId];
+        }
+        return next;
+      });
+      setSelected((s) => {
+        const next = { ...s };
+        for (const id of ahuIds) {
+          delete next[id];
+          delete next[Number(id)];
+        }
+        return next;
+      });
+      setAhuPartial((p) => {
+        const next = { ...p };
+        for (const id of ahuIds) {
+          delete next[id];
+          delete next[Number(id)];
+        }
+        return next;
+      });
+      setDeleteConfirm(null);
+      await refreshData();
+    } catch (err) {
+      console.error("Delete filters failed", err);
+      alert(err.response?.data?.error || "Failed to delete selected line items");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const confirmDeleteAhus = async () => {
@@ -680,16 +744,18 @@ function AdminAHUs() {
                   </button>
                   <button
                     className="btn btn-xs btn-error"
-                    onClick={() => askDeleteAhus(selectedAhus)}
+                    onClick={() => askDeleteFilters(selectedFilterRows)}
                     type="button"
-                    disabled={deleting || selectedAhus.length === 0}
+                    disabled={deleting || selectedFilterRows.length === 0}
                     title={
-                      selectedAhus.length
-                        ? `Delete ${selectedAhus.length} checked AHU(s)`
-                        : "Check AHUs, then delete them"
+                      selectedFilterRows.length
+                        ? `Delete ${selectedFilterRows.length} checked line item(s)`
+                        : "Check filter line items, then delete them"
                     }
                   >
-                    {selectedAhus.length ? `Delete selected (${selectedAhus.length})` : "Delete selected"}
+                    {selectedFilterRows.length
+                      ? `Delete selected (${selectedFilterRows.length})`
+                      : "Delete selected"}
                   </button>
                   <button
                     className="btn btn-xs btn-outline btn-accent"
@@ -955,6 +1021,55 @@ function AdminAHUs() {
         </div>
       )}
 
+      {/* Delete selected filter line items */}
+      {deleteConfirm?.filters?.length ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-base-100 border p-4 rounded-lg w-[28rem] max-w-[95vw]">
+            <div className="font-semibold mb-2">
+              Delete {deleteConfirm.filters.length === 1 ? "this line item" : `${deleteConfirm.filters.length} line items`}?
+            </div>
+            <p className="text-sm opacity-80 mb-3">
+              Only the checked filter rows are removed. The AHU stays. This cannot be undone.
+            </p>
+            <ul className="text-sm bg-base-200 rounded-md p-2 mb-4 max-h-40 overflow-auto space-y-1">
+              {deleteConfirm.filters.slice(0, 12).map((f) => (
+                <li key={f.id} className="truncate">
+                  <span className="font-medium">{f.ahu_name}</span>
+                  <span className="opacity-70"> · {f.phase || "Filter"}</span>
+                  {f.part_number ? <span className="opacity-60"> · {f.part_number}</span> : null}
+                  {f.size ? <span className="opacity-60"> · {f.size}</span> : null}
+                </li>
+              ))}
+              {deleteConfirm.filters.length > 12 ? (
+                <li className="opacity-70">and {deleteConfirm.filters.length - 12} more</li>
+              ) : null}
+            </ul>
+            <div className="flex justify-end gap-2">
+              <button
+                className="btn btn-sm"
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteConfirm(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-sm btn-error"
+                type="button"
+                disabled={deleting}
+                onClick={confirmDeleteFilters}
+              >
+                {deleting
+                  ? "Deleting…"
+                  : deleteConfirm.filters.length === 1
+                    ? "Delete line item"
+                    : `Delete ${deleteConfirm.filters.length} line items`}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* Delete AHU confirm */}
       {deleteConfirm?.ahus?.length ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
@@ -1020,6 +1135,14 @@ function AdminAHUs() {
             onClick={() => handleManualReviewOpen(filtersByAhuFromChecks())}
           >
             Review
+          </button>
+          <button
+            className="btn btn-sm btn-error"
+            type="button"
+            disabled={deleting}
+            onClick={() => askDeleteFilters(selectedFilterRows)}
+          >
+            Delete selected
           </button>
         </div>
       )}

@@ -384,12 +384,17 @@ function FilterInfo() {
                       <div className="font-medium break-words">{row.size}</div>
                     </div>
                     <div className="min-w-0">
-                      <div className="text-base-content/60 text-xs">Last Serviced</div>
+                      <div className="text-base-content/60 text-xs">Last Replaced</div>
                       <div>
                         <span className="badge badge-success badge-sm max-w-full whitespace-nowrap">
                           {formatServiceDate(row.last_service_date)}
                         </span>
                       </div>
+                      {row.last_inspected_date ? (
+                        <div className="text-[11px] text-base-content/50 mt-0.5">
+                          Inspected {formatServiceDate(row.last_inspected_date)}
+                        </div>
+                      ) : null}
                     </div>
                     <div className="min-w-0">
                       <div className="text-base-content/60 text-xs">Next Due</div>

@@ -107,9 +107,11 @@ class Filter(db.Model):
     unit_price = Column(Numeric(10, 2), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
 
-    # ✅ SERVICE LOGIC BELONGS HERE
+    # Scheduling uses last_service_date (latest *replacement*).
+    # Every visit is also stored on jobs/job_filters with no cap.
     frequency_days = Column(Integer, nullable=False)
     last_service_date = Column(Date)
+    last_inspected_date = Column(Date)
 
     excel_order = Column(Integer, nullable=True)
 

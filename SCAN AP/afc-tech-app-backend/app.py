@@ -34,6 +34,7 @@ def ensure_schema():
     """Add columns the running code expects. Safe to run on every boot."""
     statements = (
         "ALTER TABLE filters ADD COLUMN IF NOT EXISTS unit_price NUMERIC(10, 2)",
+        "ALTER TABLE filters ADD COLUMN IF NOT EXISTS last_inspected_date DATE",
         """
         CREATE TABLE IF NOT EXISTS client_users (
             id SERIAL PRIMARY KEY,

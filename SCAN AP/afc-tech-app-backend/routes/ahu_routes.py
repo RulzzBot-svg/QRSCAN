@@ -14,7 +14,15 @@ from utility.admin_filters import (
     admin_filter_dict,
     parse_ahu_ids,
 )
-from utility.ahu_delete import AHU_DELETE_LIMIT, delete_ahus_by_ids, normalize_ahu_ids
+from utility.ahu_delete import (
+    AHU_DELETE_LIMIT,
+    FILTER_DELETE_LIMIT,
+    delete_ahus_by_ids,
+    delete_filters_by_ids,
+    normalize_ahu_ids,
+    normalize_filter_ids,
+)
+from utility.filter_service import visit_dates_by_filter_ids
 from utility.resistance import last_dps_by_filter_ids
 from utility.upcoming import group_upcoming_ahus, parse_iso_date
 
@@ -223,6 +231,10 @@ def get_ahu_by_qr(ahu_id):
                     f.last_service_date.isoformat()
                     if getattr(f, "last_service_date", None) else None
                 ),
+                "last_inspected_date": (
+                    f.last_inspected_date.isoformat()
+                    if getattr(f, "last_inspected_date", None) else None
+                ),
                 "previous_initial_resistance": prev.get("initial_resistance"),
                 "previous_final_resistance": prev.get("final_resistance"),
                 "previous_dps_at": prev.get("completed_at"),
@@ -273,10 +285,13 @@ def get_admin_filters_by_ahu():
         found_ids = list(ahu_by_id.keys())
         filters = _query_admin_filters(found_ids, include_inactive, active_only) if found_ids else []
         completed_by_filter = completed_changeouts_for_filters(filters, ahu_by_id)
+        history = visit_dates_by_filter_ids([f.id for f in filters])
 
         out = {str(aid): [] for aid in ahu_ids}
         for f in filters:
-            out.setdefault(str(f.ahu_id), []).append(admin_filter_dict(f, completed_by_filter))
+            out.setdefault(str(f.ahu_id), []).append(
+                admin_filter_dict(f, completed_by_filter, history)
+            )
 
         return jsonify({"filters_by_ahu": out}), 200
     except Exception as e:
@@ -318,7 +333,8 @@ def get_filters_for_admin(ahu_id):
         completed_by_filter = completed_changeouts_for_filters(
             filters, {ahu.id: ahu}
         )
-        result = [admin_filter_dict(f, completed_by_filter) for f in filters]
+        history = visit_dates_by_filter_ids([f.id for f in filters])
+        result = [admin_filter_dict(f, completed_by_filter, history) for f in filters]
         return jsonify(result), 200
 
     except Exception as e:
@@ -454,11 +470,38 @@ def delete_filter(filter_id):
         if not f:
             return jsonify({"error": "Filter not found"}), 404
 
-        db.session.delete(f)
+        deleted = delete_filters_by_ids([filter_id])
         db.session.commit()
-        return jsonify({"message": "Filter removed"}), 200
+        return jsonify({"message": "Filter removed", **deleted}), 200
 
     except Exception as e:
+        db.session.rollback()
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+
+@ahu_bp.route("/admin/filters/bulk-delete", methods=["POST"])
+@require_admin
+def admin_bulk_delete_filters():
+    """Delete selected survey line items. Does not delete the AHU."""
+    try:
+        data = request.json or {}
+        raw_ids = data.get("ids")
+        if not isinstance(raw_ids, list):
+            return jsonify({"error": "ids must be a list of filter ids"}), 400
+
+        ids = normalize_filter_ids(raw_ids)
+        if not ids:
+            return jsonify({"error": "No valid filter ids"}), 400
+        if len(raw_ids) > FILTER_DELETE_LIMIT:
+            return jsonify({"error": f"Delete at most {FILTER_DELETE_LIMIT} filters at a time"}), 400
+
+        deleted = delete_filters_by_ids(ids)
+        db.session.commit()
+        return jsonify({"message": "Filters deleted", **deleted}), 200
+
+    except Exception as e:
+        db.session.rollback()
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500
 

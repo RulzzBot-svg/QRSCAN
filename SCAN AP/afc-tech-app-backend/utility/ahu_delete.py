@@ -5,6 +5,7 @@ from db import db
 from models import AHU, Building, Filter, Hospital, Job, JobFilter, JobSignature, Notification
 
 AHU_DELETE_LIMIT = 150
+FILTER_DELETE_LIMIT = 200
 
 
 def normalize_ahu_ids(raw_ids, *, limit=AHU_DELETE_LIMIT):
@@ -26,6 +27,34 @@ def normalize_ahu_ids(raw_ids, *, limit=AHU_DELETE_LIMIT):
         if limit is not None and len(ids) >= limit:
             break
     return ids
+
+
+def normalize_filter_ids(raw_ids, *, limit=FILTER_DELETE_LIMIT):
+    """Keep unique positive integer filter ids."""
+    return normalize_ahu_ids(raw_ids, limit=limit)
+
+
+def delete_filters_by_ids(filter_ids, *, limit=FILTER_DELETE_LIMIT):
+    """
+    Remove selected survey line items (filters). Job visits stay on the AHU;
+    only the job_filters rows that pointed at these filters are dropped.
+
+    Does not commit.
+    """
+    ids = normalize_filter_ids(filter_ids, limit=limit)
+    if not ids:
+        return {"filters": 0, "ids": []}
+
+    existing = [r[0] for r in db.session.query(Filter.id).filter(Filter.id.in_(ids)).all()]
+    if not existing:
+        return {"filters": 0, "ids": []}
+
+    db.session.query(JobFilter).filter(JobFilter.filter_id.in_(existing)).delete(
+        synchronize_session=False
+    )
+    db.session.query(Filter).filter(Filter.id.in_(existing)).delete(synchronize_session=False)
+    db.session.flush()
+    return {"filters": len(existing), "ids": existing}
 
 
 def delete_ahus_by_ids(ahu_ids, *, limit=AHU_DELETE_LIMIT):
