@@ -1,12 +1,70 @@
 from flask import Blueprint, jsonify, request
-from models import Hospital, AHU, Building, Filter
+from models import Hospital, AHU, Building
 from sqlalchemy.orm import selectinload
 from sqlalchemy import func
 from db import db
 from datetime import date, timedelta
 from middleware.auth import require_auth
+from utility.client_portal import walk_sorted_ahus
+from utility.resistance import last_dps_by_filter_ids
 
 hospital_bp = Blueprint("hospital", __name__)
+
+
+def _dps_as_of(prev):
+    """Single reading date per stage: newest of initial/final, date-only."""
+    dates = [
+        str(d)[:10]
+        for d in (
+            (prev or {}).get("initial_dps_at"),
+            (prev or {}).get("final_dps_at"),
+            (prev or {}).get("completed_at"),
+        )
+        if d
+    ]
+    return max(dates) if dates else None
+
+
+def _active_filters_in_order(ahu):
+    return sorted(
+        [f for f in (ahu.filters or []) if getattr(f, "is_active", True)],
+        key=lambda f: (
+            f.excel_order if getattr(f, "excel_order", None) is not None else 10**9,
+            f.id or 0,
+        ),
+    )
+
+
+def serialize_hospital_dps_units(hospital):
+    """Director-style unit list payload, but DPS-only on each filter stage."""
+    ahus = walk_sorted_ahus(hospital.ahus or [])
+    filter_ids = [f.id for a in ahus for f in _active_filters_in_order(a)]
+    last_dps = last_dps_by_filter_ids(filter_ids)
+    units = []
+    for a in ahus:
+        building = getattr(a, "building", None)
+        stages = []
+        for f in _active_filters_in_order(a):
+            prev = last_dps.get(f.id) or {}
+            stages.append({
+                "id": f.id,
+                "phase": f.phase,
+                "size": f.size,
+                "initial_dps": prev.get("initial_resistance"),
+                "final_dps": prev.get("final_resistance"),
+                "as_of": _dps_as_of(prev),
+            })
+        units.append({
+            "id": a.id,
+            "name": a.name,
+            "building": building.name if building is not None else None,
+            "filters": stages,
+        })
+    return {
+        "id": hospital.id,
+        "name": hospital.name,
+        "ahus": units,
+    }
 
 
 @hospital_bp.route("/hospitals", methods=["GET"])
@@ -148,6 +206,24 @@ def get_buildings_for_hospital(hospital_id):
         for b, ahu_count in rows
     ]
     return jsonify(result), 200
+
+
+@hospital_bp.route("/hospital/<int:hospital_id>/dps-units", methods=["GET"])
+@require_auth
+def get_hospital_dps_units(hospital_id):
+    """Long AHU list for techs: last DPS per filter stage, grouped by building on the client."""
+    hospital = (
+        db.session.query(Hospital)
+        .filter(Hospital.id == hospital_id)
+        .options(
+            selectinload(Hospital.ahus).selectinload(AHU.filters),
+            selectinload(Hospital.ahus).joinedload(AHU.building),
+        )
+        .first()
+    )
+    if not hospital:
+        return jsonify({"error": "Hospital not found"}), 404
+    return jsonify(serialize_hospital_dps_units(hospital)), 200
 
 
 @hospital_bp.route("/hospitals/<int:hospital_id>/offline-bundle", methods=["GET"])
