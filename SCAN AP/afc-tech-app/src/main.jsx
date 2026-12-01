@@ -22,6 +22,7 @@ import JobSignature from "./components/common/jobSignatures";
 import SummaryExample from "./pages/SummaryExample";
 import QrPrintExample from "./pages/QrPrintExample";
 import TechSignoff from "./pages/TechSignoff";
+import TechDpsUnits from "./pages/TechDpsUnits";
 import ClientApp from "./client/ClientApp";
 import ClientLogin from "./client/ClientLogin";
 import ClientHome from "./client/ClientHome";
@@ -82,6 +83,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
         ) : null}
 
         <Route path="/tech/signoff" element={<TechSignoff />} />
+        <Route path="/tech/dps/:hospitalId" element={<TechDpsUnits />} />
 
         <Route path="/client/login" element={<ClientLogin />} />
         <Route path="/client" element={<ClientApp />}>

@@ -54,12 +54,20 @@ function BuildingsPage() {
 
   return (
     <div data-theme="corporate" className="min-h-screen bg-base-200 p-4">
-      <button
-        className="btn btn-ghost mb-3"
-        onClick={() => navigate("/hospitals")}
-      >
-        ⬅ Back to Hospitals
-      </button>
+      <div className="flex flex-wrap gap-2 mb-3">
+        <button
+          className="btn btn-ghost"
+          onClick={() => navigate("/hospitals")}
+        >
+          ⬅ Back to Hospitals
+        </button>
+        <button
+          className="btn btn-outline btn-sm"
+          onClick={() => navigate(`/tech/dps/${hospitalId}`)}
+        >
+          Unit DPS
+        </button>
+      </div>
 
       <h1 className="text-3xl font-bold text-primary mb-1">Buildings</h1>
       <p className="text-sm text-base-content/70 mb-4">Hospital ID: {hospitalId}</p>

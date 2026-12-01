@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { getHospitals } from "../../api/hospitals";
 import { saveHospitalBundle, isHospitalDownloaded, getOfflineHospitals } from "../../offline/offlineBundle";
 import { dbPromise } from "../../offline/db";
@@ -18,6 +18,8 @@ async function downloadHospital(hospitalId) {
 
 function HospitalCards() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const dpsView = searchParams.get("view") === "dps";
 
   // Temporary hardcoded full list (simulate big data)
   const [hospitals, setHospitals] = useState([]);
@@ -178,7 +180,14 @@ function HospitalCards() {
         ⬅ Back
       </button>
       {/* Header */}
-      <h1 className="text-3xl font-bold mb-2 text-primary">Hospitals</h1>
+      <h1 className="text-3xl font-bold mb-2 text-primary">
+        {dpsView ? "Choose hospital for Unit DPS" : "Hospitals"}
+      </h1>
+      {dpsView ? (
+        <p className="text-sm text-base-content/70 mb-3">
+          Opens a view-only list of AHUs grouped by building, with last DPS per filter stage.
+        </p>
+      ) : null}
       {!navigator.onLine ? (
         <p className="text-sm text-warning mb-3">
           No signal — showing hospitals downloaded on this phone.
@@ -217,7 +226,9 @@ function HospitalCards() {
           return (
             <div
               key={hospital.id}
-              onClick={() => navigate(`/buildings/${hospital.id}`)}
+              onClick={() =>
+                navigate(dpsView ? `/tech/dps/${hospital.id}` : `/buildings/${hospital.id}`)
+              }
               className="card bg-base-100 shadow-sm border border-base-300 hover:shadow-md hover:bg-base-100 transition-all cursor-pointer"
             >
               <div className="card-body p-5 ">
@@ -265,6 +276,15 @@ function HospitalCards() {
                   onClick={(e) => {e.stopPropagation(); navigate(`/buildings/${hospital.id}`)}}
                 >
                   View Buildings
+                </button>
+                <button
+                  className="btn btn-outline btn-sm w-full mb-2"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate(`/tech/dps/${hospital.id}`);
+                  }}
+                >
+                  Unit DPS
                 </button>
                 {navigator.onLine ? (
                 <button

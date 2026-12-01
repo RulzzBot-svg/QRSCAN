@@ -6,3 +6,10 @@ export function parseDpsInput(raw) {
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 }
+
+/** Display last DPS. Blank is an em dash — never 0. */
+export function formatDps(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  const n = Number(value);
+  return Number.isFinite(n) ? String(n) : "—";
+}
