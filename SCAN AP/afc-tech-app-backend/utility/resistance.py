@@ -5,6 +5,24 @@ from db import db
 from models import Job, JobFilter
 
 
+def parse_resistance(val):
+    """Blank / missing DPS is None. Never coerce empty to 0."""
+    if val is None or val is True or val is False:
+        return None
+    if isinstance(val, str):
+        s = val.strip()
+        if s == "":
+            return None
+        val = s
+    try:
+        n = float(val)
+    except (TypeError, ValueError):
+        return None
+    if n != n:  # NaN
+        return None
+    return n
+
+
 def _has_dps():
     return or_(
         JobFilter.initial_resistance.isnot(None),
@@ -13,7 +31,7 @@ def _has_dps():
 
 
 def last_dps_by_filter_ids(filter_ids, exclude_job_id=None):
-    """Most recent DPS reading per filter. Used on FilterInfo before a new job."""
+    """Most recent DPS per field. Blank initial on a later job does not wipe the last initial."""
     ids = [fid for fid in (filter_ids or []) if fid is not None]
     if not ids:
         return {}
@@ -29,13 +47,26 @@ def last_dps_by_filter_ids(filter_ids, exclude_job_id=None):
     for jf, job in rows:
         if exclude_job_id is not None and job.id == exclude_job_id:
             continue
-        if jf.filter_id in out:
+        rec = out.setdefault(
+            jf.filter_id,
+            {
+                "initial_resistance": None,
+                "final_resistance": None,
+                "completed_at": None,
+                "initial_dps_at": None,
+                "final_dps_at": None,
+            },
+        )
+        at = job.completed_at.isoformat() if job.completed_at else None
+        if rec["initial_dps_at"] is None and jf.initial_resistance is not None:
+            rec["initial_resistance"] = jf.initial_resistance
+            rec["initial_dps_at"] = at
+        if rec["final_dps_at"] is None and jf.final_resistance is not None:
+            rec["final_resistance"] = jf.final_resistance
+            rec["final_dps_at"] = at
+        rec["completed_at"] = rec["initial_dps_at"] or rec["final_dps_at"]
+        if rec["initial_dps_at"] and rec["final_dps_at"]:
             continue
-        out[jf.filter_id] = {
-            "initial_resistance": jf.initial_resistance,
-            "final_resistance": jf.final_resistance,
-            "completed_at": job.completed_at.isoformat() if job.completed_at else None,
-        }
     return out
 
 
@@ -61,17 +92,32 @@ def previous_dps_for_jobs(jobs):
     out = {}
     for job in jobs:
         for jf in job.job_filters or []:
-            for completed_at, other_id, initial, final in history.get(jf.filter_id, []):
+            initial = None
+            final = None
+            initial_at = None
+            final_at = None
+            for completed_at, other_id, ini, fin in history.get(jf.filter_id, []):
                 if other_id == job.id:
                     continue
                 if job.completed_at and completed_at and completed_at > job.completed_at:
                     continue
                 if completed_at == job.completed_at and other_id > job.id:
                     continue
+                at = completed_at.isoformat() if completed_at else None
+                if initial_at is None and ini is not None:
+                    initial = ini
+                    initial_at = at
+                if final_at is None and fin is not None:
+                    final = fin
+                    final_at = at
+                if initial_at and final_at:
+                    break
+            if initial_at or final_at:
                 out[(job.id, jf.filter_id)] = {
                     "initial_resistance": initial,
                     "final_resistance": final,
-                    "completed_at": completed_at.isoformat() if completed_at else None,
+                    "completed_at": initial_at or final_at,
+                    "initial_dps_at": initial_at,
+                    "final_dps_at": final_at,
                 }
-                break
     return out

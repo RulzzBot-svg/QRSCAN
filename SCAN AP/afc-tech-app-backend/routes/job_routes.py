@@ -7,7 +7,7 @@ from dateutil.parser import isoparse
 from sqlalchemy.orm import joinedload
 from middleware.auth import require_admin, require_auth, is_admin
 from utility.http import internal_error, validate_signature_payload
-from utility.resistance import previous_dps_for_jobs
+from utility.resistance import parse_resistance, previous_dps_for_jobs
 from utility.filter_service import apply_visit_dates
 
 job_bp = Blueprint("jobs", __name__)
@@ -124,8 +124,8 @@ def create_job():
                 is_completed=f.get("is_completed", False),
                 is_inspected=f.get("is_inspected", False),
                 note=f.get("note", ""),
-                initial_resistance=f.get("initial_resistance"),
-                final_resistance=f.get("final_resistance"),
+                initial_resistance=parse_resistance(f.get("initial_resistance")),
+                final_resistance=parse_resistance(f.get("final_resistance")),
             )
             db.session.add(jf)
 

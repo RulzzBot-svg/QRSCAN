@@ -14,6 +14,7 @@ from routes.ahu_routes import ahu_bp
 from routes.client_routes import client_bp
 from routes.job_routes import job_bp
 from routes.tech_routes import tech_bp
+from utility.resistance import parse_resistance
 
 
 def make_app(db_path):
@@ -147,6 +148,61 @@ def main():
     assert_eq(admin_jobs.status_code, 200, "admin jobs")
     admin_newest = next(j for j in admin_jobs.get_json() if j["id"] == ids["newer"])
     assert_eq(admin_newest["filters"][0]["previous_initial_resistance"], 0.42, "admin sees last DPS")
+
+    assert_eq(parse_resistance(""), None, "empty string is not 0")
+    assert_eq(parse_resistance("  "), None, "whitespace is not 0")
+    assert_eq(parse_resistance(None), None, "null is not 0")
+    assert_eq(parse_resistance(0.42), 0.42, "typed DPS is kept")
+
+    prior_at = row["previous_dps_at"]
+    blank = client.post(
+        "/api/jobs",
+        headers=tech_headers,
+        json={
+            "ahu_id": ids["ahu"],
+            "completed_at": datetime.utcnow().isoformat() + "Z",
+            "filters": [{
+                "filter_id": ids["filter"],
+                "is_completed": True,
+                "is_inspected": True,
+                "initial_resistance": "",
+                "final_resistance": None,
+            }],
+        },
+    )
+    assert_eq(blank.status_code, 201, "job with blank initial DPS is saved")
+    with app.app_context():
+        stored = JobFilter.query.order_by(JobFilter.id.desc()).first()
+        assert stored.initial_resistance is None, "blank initial DPS is not stored as 0"
+        assert stored.final_resistance is None, "blank final DPS is not stored as 0"
+
+    qr_after = client.get(f"/api/qr/{ids['ahu']}", headers=tech_headers)
+    after = qr_after.get_json()["filters"][0]
+    assert_eq(after["previous_initial_resistance"], 0.51, "blank initial does not overwrite last DPS")
+    assert_eq(after["previous_dps_at"], prior_at, "blank initial does not update DPS date")
+    assert after.get("last_inspected_date"), "QR payload includes last inspected for FilterInfo"
+
+    typed = client.post(
+        "/api/jobs",
+        headers=tech_headers,
+        json={
+            "ahu_id": ids["ahu"],
+            "completed_at": datetime.utcnow().isoformat() + "Z",
+            "filters": [{
+                "filter_id": ids["filter"],
+                "is_completed": True,
+                "is_inspected": True,
+                "initial_resistance": 0.77,
+                "final_resistance": None,
+            }],
+        },
+    )
+    assert_eq(typed.status_code, 201, "job with typed initial DPS is saved")
+    qr_typed = client.get(f"/api/qr/{ids['ahu']}", headers=tech_headers)
+    typed_row = qr_typed.get_json()["filters"][0]
+    assert_eq(typed_row["previous_initial_resistance"], 0.77, "typed initial DPS updates last DPS")
+    assert typed_row["previous_dps_at"] != prior_at, "typed initial DPS updates DPS date"
+    assert_eq(typed_row["previous_final_resistance"], 0.22, "blank final on that job keeps last final")
 
     blocked = client.get(f"/api/qr/{ids['ahu']}")
     assert_eq(blocked.status_code, 401, "logged-out cannot read DPS")
