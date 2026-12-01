@@ -10,6 +10,7 @@ import { parseIsoToDate, formatDate } from "../../utils/dates";
 import { canUseFieldAppNow } from "../../api/api";
 import { hasClientToken, readClientUser } from "../../client/api";
 import { filterInfoScanDestination } from "../../utils/filterInfoGate";
+import { parseDpsInput } from "../../utils/dps";
 
 const SERVICE_DATE_OPTS = { month: "2-digit", day: "2-digit", year: "numeric" };
 
@@ -203,8 +204,8 @@ function FilterInfo() {
       is_inspected: inspected[row.id] || false,
       is_completed: checked[row.id] || false,
       note: notes[row.id] || "",
-      initial_resistance: initialResistance[row.id] !== "" && initialResistance[row.id] !== undefined ? parseFloat(initialResistance[row.id]) : null,
-      final_resistance: finalResistance[row.id] !== "" && finalResistance[row.id] !== undefined ? parseFloat(finalResistance[row.id]) : null,
+      initial_resistance: parseDpsInput(initialResistance[row.id]),
+      final_resistance: parseDpsInput(finalResistance[row.id]),
     }));
 
     if (!filterPayload.some((f) => f.is_completed || f.is_inspected)) {
@@ -366,42 +367,49 @@ function FilterInfo() {
                 onClick={() => toggleRowExpansion(row.id)}
               >
                 <div className="flex items-start md:items-center justify-between gap-2">
-                  <div className="grid grid-cols-2 gap-x-3 gap-y-2 flex-1 min-w-0 text-sm md:grid-cols-6 md:gap-4">
-                    <div className="min-w-0">
-                      <div className="text-base-content/60 text-xs">Qty</div>
-                      <div className="font-medium">{row.quantity}</div>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-base-content/60 text-xs">Phase</div>
-                      <div className="font-medium break-words">{row.phase}</div>
-                    </div>
-                    <div className="min-w-0 col-span-2 md:col-span-1">
-                      <div className="text-base-content/60 text-xs">Part</div>
-                      <div className="font-medium break-words">{row.part_number}</div>
-                    </div>
-                    <div className="min-w-0 col-span-2 md:col-span-1">
-                      <div className="text-base-content/60 text-xs">Size</div>
-                      <div className="font-medium break-words">{row.size}</div>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-base-content/60 text-xs">Last Replaced</div>
-                      <div>
-                        <span className="badge badge-success badge-sm max-w-full whitespace-nowrap">
-                          {formatServiceDate(row.last_service_date)}
-                        </span>
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm md:grid-cols-4 md:gap-4">
+                      <div className="min-w-0">
+                        <div className="text-base-content/60 text-xs">Qty</div>
+                        <div className="font-medium">{row.quantity}</div>
                       </div>
-                      {row.last_inspected_date ? (
-                        <div className="text-[11px] text-base-content/50 mt-0.5">
-                          Inspected {formatServiceDate(row.last_inspected_date)}
-                        </div>
-                      ) : null}
+                      <div className="min-w-0">
+                        <div className="text-base-content/60 text-xs">Phase</div>
+                        <div className="font-medium break-words">{row.phase}</div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-base-content/60 text-xs">Part</div>
+                        <div className="font-medium break-words">{row.part_number}</div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-base-content/60 text-xs">Size</div>
+                        <div className="font-medium break-words">{row.size}</div>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-base-content/60 text-xs">Next Due</div>
-                      <div>
-                        <span className="badge badge-outline badge-sm max-w-full whitespace-nowrap">
-                          {nextDueFromFrequency(row)}
-                        </span>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm md:grid-cols-3 md:gap-4">
+                      <div className="min-w-0">
+                        <div className="text-base-content/60 text-xs">Last Replaced</div>
+                        <div>
+                          <span className="badge badge-success badge-sm max-w-full whitespace-nowrap">
+                            {formatServiceDate(row.last_service_date)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-base-content/60 text-xs">Last Inspected</div>
+                        <div>
+                          <span className="badge badge-ghost badge-sm max-w-full whitespace-nowrap">
+                            {formatServiceDate(row.last_inspected_date)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-base-content/60 text-xs">Next Due</div>
+                        <div>
+                          <span className="badge badge-outline badge-sm max-w-full whitespace-nowrap">
+                            {nextDueFromFrequency(row)}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -479,7 +487,7 @@ function FilterInfo() {
                         />
                         <LastDpsLine
                           value={row.previous_initial_resistance}
-                          at={row.previous_dps_at}
+                          at={row.previous_initial_dps_at || row.previous_dps_at}
                         />
                       </div>
 
@@ -500,7 +508,7 @@ function FilterInfo() {
                         />
                         <LastDpsLine
                           value={row.previous_final_resistance}
-                          at={row.previous_dps_at}
+                          at={row.previous_final_dps_at || row.previous_dps_at}
                         />
                       </div>
                     </div>

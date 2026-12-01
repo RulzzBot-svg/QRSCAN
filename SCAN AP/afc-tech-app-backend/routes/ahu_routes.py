@@ -238,6 +238,8 @@ def get_ahu_by_qr(ahu_id):
                 "previous_initial_resistance": prev.get("initial_resistance"),
                 "previous_final_resistance": prev.get("final_resistance"),
                 "previous_dps_at": prev.get("completed_at"),
+                "previous_initial_dps_at": prev.get("initial_dps_at") or prev.get("completed_at"),
+                "previous_final_dps_at": prev.get("final_dps_at"),
                 **{k: v for k, v in st.items() if v is not None}
             })
 

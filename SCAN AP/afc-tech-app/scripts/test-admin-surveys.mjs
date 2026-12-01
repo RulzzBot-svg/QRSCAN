@@ -38,6 +38,7 @@ assert(ahus.includes("Check filter line items"), "Delete selected is scoped to c
 
 const filterInfo = readFileSync(new URL("../src/components/common/FilterInfo.jsx", import.meta.url), "utf8");
 assert(filterInfo.includes("Last Replaced"), "tech screen labels last replaced separately");
-assert(filterInfo.includes("last_inspected_date"), "tech screen shows last inspected");
+assert(filterInfo.includes("Last Inspected"), "tech screen has Last Inspected as its own field");
+assert(filterInfo.includes("last_inspected_date"), "tech screen reads last inspected date");
 
 console.log("admin surveys tests passed");
