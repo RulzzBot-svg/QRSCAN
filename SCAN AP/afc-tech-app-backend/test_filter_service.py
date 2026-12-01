@@ -10,9 +10,15 @@ from db import db
 from extensions import limiter
 from middleware.jwt_utils import create_access_token, token_string
 from models import AHU, Filter, Hospital, Job, JobFilter, Technician
+from utility.filter_service import (
+    apply_visit_dates,
+    match_hospitals,
+    recompute_filter_service_dates,
+    repair_inspect_walkthrough,
+    visit_dates_by_filter_ids,
+)
 from routes.ahu_routes import ahu_bp
 from routes.job_routes import job_bp
-from utility.filter_service import apply_visit_dates, recompute_filter_service_dates, visit_dates_by_filter_ids
 
 
 def make_app(db_path):
@@ -218,10 +224,114 @@ def test_recompute_rolls_inspect_overwrite_back_to_replace():
             pass
 
 
+def test_huntington_inspect_walkthrough_restores_last_replaced():
+    fd, db_path = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    app = make_app(db_path)
+    try:
+        with app.app_context():
+            hunt = Hospital(name="Huntington Memorial Hospital", active=True)
+            other = Hospital(name="CHOC", active=True)
+            db.session.add_all([hunt, other])
+            db.session.flush()
+            ahu = AHU(hospital_id=hunt.id, name="AHU-2", location="6th floor")
+            other_ahu = AHU(hospital_id=other.id, name="AHU-CHOC")
+            db.session.add_all([ahu, other_ahu])
+            db.session.flush()
+            pre = Filter(
+                ahu_id=ahu.id,
+                phase="PRE",
+                part_number="HVP24242",
+                size="24x24x2",
+                quantity=4,
+                frequency_days=90,
+                last_service_date=date(2026, 11, 30),
+                last_inspected_date=None,
+            )
+            final = Filter(
+                ahu_id=ahu.id,
+                phase="FINAL",
+                part_number="F8V4",
+                size="24x24x12",
+                quantity=2,
+                frequency_days=365,
+                last_service_date=date(2026, 11, 30),
+                last_inspected_date=None,
+            )
+            choc_f = Filter(
+                ahu_id=other_ahu.id,
+                phase="PRE",
+                part_number="X",
+                size="12x12x1",
+                quantity=1,
+                frequency_days=90,
+                last_service_date=date(2026, 11, 30),
+            )
+            tech = Technician(name="Tech", pin="x", role="technician", active=True)
+            db.session.add_all([pre, final, choc_f, tech])
+            db.session.flush()
+            replaced = Job(
+                ahu_id=ahu.id, tech_id=tech.id, completed_at=datetime(2026, 8, 15, 12)
+            )
+            walkthrough = Job(
+                ahu_id=ahu.id, tech_id=tech.id, completed_at=datetime(2026, 11, 30, 16)
+            )
+            choc_job = Job(
+                ahu_id=other_ahu.id, tech_id=tech.id, completed_at=datetime(2026, 11, 30, 16)
+            )
+            db.session.add_all([replaced, walkthrough, choc_job])
+            db.session.flush()
+            db.session.add_all([
+                JobFilter(job_id=replaced.id, filter_id=pre.id, is_completed=True, is_inspected=False),
+                JobFilter(job_id=walkthrough.id, filter_id=pre.id, is_completed=False, is_inspected=True),
+                JobFilter(job_id=walkthrough.id, filter_id=final.id, is_completed=False, is_inspected=True),
+                JobFilter(job_id=choc_job.id, filter_id=choc_f.id, is_completed=False, is_inspected=True),
+            ])
+            db.session.commit()
+
+            matches = match_hospitals("huntingont")
+            assert_eq(matches, [], "typo huntingont does not match")
+            matches = match_hospitals("huntington")
+            assert_eq(len(matches), 1, "one Huntington hospital")
+            assert_eq(matches[0].name, "Huntington Memorial Hospital", "exact hospital name")
+
+            dry = repair_inspect_walkthrough(
+                matches[0], date(2026, 11, 30), dry_run=True
+            )
+            assert_eq(dry["jobs_on_day"], 1, "one walkthrough job")
+            assert_eq(dry["inspect_only_filters"], 2, "PRE and FINAL inspected")
+            assert_eq(len(dry["last_replaced_restored"]), 1, "PRE has a prior replace")
+            assert_eq(dry["last_replaced_restored"][0]["last_service_date"], "2026-08-15", "PRE restored")
+            assert_eq(len(dry["ambiguous"]), 1, "FINAL has no replace history")
+            pre_row = db.session.get(Filter, pre.id)
+            assert_eq(pre_row.last_service_date, date(2026, 11, 30), "dry-run does not write")
+            assert_eq(pre_row.last_inspected_date, None, "dry-run does not write inspect")
+
+            applied = repair_inspect_walkthrough(
+                matches[0], date(2026, 11, 30), dry_run=False
+            )
+            db.session.commit()
+            pre_row = db.session.get(Filter, pre.id)
+            final_row = db.session.get(Filter, final.id)
+            choc_row = db.session.get(Filter, choc_f.id)
+            assert_eq(pre_row.last_inspected_date, date(2026, 11, 30), "PRE last inspected")
+            assert_eq(pre_row.last_service_date, date(2026, 8, 15), "PRE last replaced restored")
+            assert_eq(final_row.last_inspected_date, date(2026, 11, 30), "FINAL last inspected")
+            assert_eq(final_row.last_service_date, date(2026, 11, 30), "FINAL last replaced left (no history)")
+            assert_eq(choc_row.last_service_date, date(2026, 11, 30), "other hospital untouched")
+            assert applied["last_replaced_restored"], "apply reported restore"
+    finally:
+        try:
+            os.unlink(db_path)
+        except OSError:
+            pass
+
+
 def main():
     test_apply_visit_dates_inspect_does_not_move_replaced()
     test_create_job_inspect_vs_replace()
     test_recompute_rolls_inspect_overwrite_back_to_replace()
+    test_huntington_inspect_walkthrough_restores_last_replaced()
     print("filter_service tests passed")
 
 
