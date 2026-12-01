@@ -50,6 +50,10 @@ export const deleteAdminAhus = (ids) => {
   return API.post("/admin/ahus/bulk-delete", { ids });
 };
 
+export const deleteAdminFilters = (ids) => {
+  return API.post("/admin/filters/bulk-delete", { ids });
+};
+
 export const getHospitalClients = (hospitalId) => {
   return API.get(`/admin/hospitals/${hospitalId}/clients`);
 };

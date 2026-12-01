@@ -42,15 +42,23 @@ def test_admin_filter_dict_shape():
         unit_price=12.5,
         frequency_days=90,
         last_service_date=date(2026, 1, 15),
+        last_inspected_date=date(2026, 2, 1),
         is_active=True,
     )
-    payload = admin_filter_dict(f, {12: 1})
+    payload = admin_filter_dict(
+        f,
+        {12: 1},
+        {12: {"changeout_dates": ["2026-01-15", "2025-10-15"], "inspect_dates": ["2026-02-01"]}},
+    )
     assert payload["id"] == 12
     assert payload["ahu_id"] == 5169
     assert payload["changeouts_per_year"] == 4
     assert payload["changeouts_completed"] == 1
     assert payload["changeouts_left"] == 3
     assert payload["last_service_date"] == "2026-01-15"
+    assert payload["last_inspected_date"] == "2026-02-01"
+    assert payload["changeout_dates"] == ["2026-01-15", "2025-10-15"]
+    assert payload["inspect_dates"] == ["2026-02-01"]
     assert payload["unit_price"] == 12.5
 
 
@@ -65,9 +73,25 @@ def test_inactive_filter_has_no_left_count():
         unit_price=None,
         frequency_days=90,
         last_service_date=None,
+        last_inspected_date=None,
         is_active=False,
     )
     payload = admin_filter_dict(f, {9: 2})
     assert payload["changeouts_left"] is None
     assert payload["changeouts_completed"] == 2
     assert payload["last_service_date"] is None
+    assert payload["last_inspected_date"] is None
+    assert payload["changeout_dates"] == []
+
+
+def main():
+    test_parse_ahu_ids_skips_junk_and_dedupes()
+    test_parse_ahu_ids_respects_limit()
+    test_yearly_changeouts()
+    test_admin_filter_dict_shape()
+    test_inactive_filter_has_no_left_count()
+    print("admin_filters tests passed")
+
+
+if __name__ == "__main__":
+    main()

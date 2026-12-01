@@ -8,6 +8,7 @@ from sqlalchemy.orm import joinedload
 from middleware.auth import require_admin, require_auth, is_admin
 from utility.http import internal_error, validate_signature_payload
 from utility.resistance import previous_dps_for_jobs
+from utility.filter_service import apply_visit_dates
 
 job_bp = Blueprint("jobs", __name__)
 
@@ -128,8 +129,12 @@ def create_job():
             )
             db.session.add(jf)
 
-            if jf.is_completed or jf.is_inspected:
-                filter_obj.last_service_date = completed_at_val.date()
+            apply_visit_dates(
+                filter_obj,
+                is_completed=jf.is_completed,
+                is_inspected=jf.is_inspected,
+                when=completed_at_val,
+            )
 
             if jf.note and str(jf.note).strip():
                 db.session.add(

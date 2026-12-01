@@ -20,9 +20,12 @@ from models import (
 )
 from utility.ahu_delete import (
     AHU_DELETE_LIMIT,
+    FILTER_DELETE_LIMIT,
     clear_hospital_survey_records,
     delete_ahus_by_ids,
+    delete_filters_by_ids,
     normalize_ahu_ids,
+    normalize_filter_ids,
 )
 
 
@@ -257,11 +260,45 @@ def test_delete_ahus_by_ids_keeps_admin_cap():
             pass
 
 
+def test_normalize_filter_ids():
+    assert_eq(normalize_filter_ids(["12", 12, "abc", -1, 0, 15]), [12, 15], "filter ids")
+    too_many = list(range(1, FILTER_DELETE_LIMIT + 20))
+    assert_eq(len(normalize_filter_ids(too_many)), FILTER_DELETE_LIMIT, "filter cap")
+
+
+def test_delete_filters_by_ids_keeps_ahu_and_jobs():
+    db_fd, db_path = tempfile.mkstemp(suffix=".db")
+    os.close(db_fd)
+    app = make_app(db_path)
+    try:
+        ids = seed_pair(app)
+        with app.app_context():
+            keep_filter_id = ids["keep_filter_id"]
+            junk_filter_id = ids["junk_filter_id"]
+            result = delete_filters_by_ids([junk_filter_id, keep_filter_id, "nope"])
+            db.session.commit()
+
+            assert_eq(result["filters"], 2, "both line items deleted")
+            assert db.session.get(Filter, junk_filter_id) is None
+            assert db.session.get(Filter, keep_filter_id) is None
+            assert db.session.get(AHU, ids["keep_id"]) is not None
+            assert db.session.get(AHU, ids["junk_id"]) is not None
+            assert db.session.get(Job, ids["job_id"]) is not None
+            assert_eq(JobFilter.query.count(), 0, "job_filters for deleted lines are gone")
+    finally:
+        try:
+            os.unlink(db_path)
+        except OSError:
+            pass
+
+
 def main():
     test_normalize_ahu_ids()
+    test_normalize_filter_ids()
     test_delete_ahus_by_ids_removes_related_and_keeps_the_rest()
     test_delete_ahus_by_ids_keeps_admin_cap()
     test_fresh_start_clears_more_ahus_than_the_admin_delete_cap()
+    test_delete_filters_by_ids_keeps_ahu_and_jobs()
     print("ahu_delete tests passed")
 
 

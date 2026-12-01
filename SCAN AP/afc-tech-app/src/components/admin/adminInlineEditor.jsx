@@ -364,8 +364,10 @@ function AdminFilterEditorInline({ ahuId, isOpen, globalFilters, onSelectionChan
               for (const jf of job.filters) {
                 const fid = jf.filter_id || jf.id || jf.filterId;
                 if (!fid) continue;
-                if (!lastByFilter[fid] || new Date(completedAt) > new Date(lastByFilter[fid])) {
-                  lastByFilter[fid] = completedAt;
+                if (jf.is_completed) {
+                  if (!lastByFilter[fid] || new Date(completedAt) > new Date(lastByFilter[fid])) {
+                    lastByFilter[fid] = completedAt;
+                  }
                 }
               }
             }
@@ -788,7 +790,7 @@ function AdminFilterEditorInline({ ahuId, isOpen, globalFilters, onSelectionChan
                 {showQbPrice ? <th className="px-1">Price</th> : null}
                 <th className="px-1">Frequency</th>
                 <th className="px-1">Changeouts</th>
-                <th className="px-1">Last</th>
+                <th className="px-1">Replaced</th>
                 <th className="px-1">Next</th>
                 <th className="px-1">Status</th>
                 <th className="px-1">Previous Invoice</th>
@@ -961,6 +963,11 @@ function AdminFilterEditorInline({ ahuId, isOpen, globalFilters, onSelectionChan
                         className="input input-xs input-bordered w-[9.5rem] min-w-[9.5rem] text-xs"
                         value={toLocalIsoDate(f.last_service_date) || ""}
                         disabled={f._inactive}
+                        title={
+                          Array.isArray(f.changeout_dates) && f.changeout_dates.length
+                            ? `All changeouts: ${f.changeout_dates.join(", ")}`
+                            : "Last replaced date"
+                        }
                         onChange={(e) => {
                           const next = patchFilterRow(f, "last_service_date", e.target.value);
                           setFilters((prev) => prev.map((row) => (row.id === f.id ? next : row)));
@@ -969,6 +976,23 @@ function AdminFilterEditorInline({ ahuId, isOpen, globalFilters, onSelectionChan
                         onBlur={() => commitRow(f.id)}
                         onKeyDown={commitOnEnter}
                       />
+                      {Array.isArray(f.changeout_dates) && f.changeout_dates.length > 1 ? (
+                        <div className="text-[10px] opacity-60 whitespace-nowrap">
+                          {f.changeout_dates.length} changeouts saved
+                        </div>
+                      ) : null}
+                      {f.last_inspected_date ? (
+                        <div
+                          className="text-[10px] opacity-60 whitespace-nowrap"
+                          title={
+                            Array.isArray(f.inspect_dates) && f.inspect_dates.length
+                              ? `Inspected: ${f.inspect_dates.join(", ")}`
+                              : "Last inspected"
+                          }
+                        >
+                          Insp. {toLocalIsoDate(f.last_inspected_date)}
+                        </div>
+                      ) : null}
                     </td>
 
                     <td className="px-1 py-0.5 text-xs">

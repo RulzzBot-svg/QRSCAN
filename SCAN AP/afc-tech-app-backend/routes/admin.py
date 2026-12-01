@@ -10,6 +10,7 @@ from middleware.auth import require_admin
 from middleware.pin_utils import hash_pin
 from utility.http import internal_error, validate_signature_payload
 from utility.hospital_frequency_calendar import frequency_calendar_payload
+from utility.filter_service import recompute_filter_service_dates
 import subprocess
 import tempfile
 import time
@@ -569,43 +570,11 @@ def launch_qb_macro():
 @require_admin
 def backfill_filter_dates():
     """
-    Retroactively update Filter.last_service_date for every filter that was
-    inspected or replaced in a past job but whose stored date is out of date.
-
-    For each filter, the most recent Job.completed_at among all JobFilter rows
-    where is_inspected=True OR is_completed=True is used as the new
-    last_service_date (only when that date is more recent than the stored one).
+    Recompute last_service_date (replacements only) and last_inspected_date
+    from job history. Inspect-only visits never become the last replaced date.
     """
     try:
-        latest_per_filter = (
-            db.session.query(
-                JobFilter.filter_id,
-                func.max(Job.completed_at).label("latest_completed_at")
-            )
-            .join(Job, Job.id == JobFilter.job_id)
-            .filter(
-                (JobFilter.is_inspected == True) | (JobFilter.is_completed == True)
-            )
-            .group_by(JobFilter.filter_id)
-            .all()
-        )
-
-        updated = []
-        for filter_id, latest_completed_at in latest_per_filter:
-            f = db.session.get(Filter, filter_id)
-            if f is None:
-                continue
-            latest_date = latest_completed_at.date()
-            if f.last_service_date is None or latest_date > f.last_service_date:
-                old_date = f.last_service_date.isoformat() if f.last_service_date else None
-                f.last_service_date = latest_date
-                updated.append({
-                    "filter_id": filter_id,
-                    "ahu_id": f.ahu_id,
-                    "old_date": old_date,
-                    "new_date": latest_date.isoformat()
-                })
-
+        updated = recompute_filter_service_dates()
         db.session.commit()
         return jsonify({
             "message": f"{len(updated)} filter(s) updated",

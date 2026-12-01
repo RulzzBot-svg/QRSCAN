@@ -45,14 +45,17 @@ def json_unit_price(val):
         return None
 
 
-def admin_filter_dict(f, completed_by_filter=None):
+def admin_filter_dict(f, completed_by_filter=None, visit_dates=None):
     """Serialize a Filter row the way the admin editor expects."""
     completed_by_filter = completed_by_filter or {}
+    visit_dates = visit_dates or {}
     per_year = yearly_changeouts_for_frequency(getattr(f, "frequency_days", None))
     is_active = getattr(f, "is_active", True)
     completed = completed_by_filter.get(f.id, 0) if is_active else 0
     left = None if not is_active else max(0, per_year - completed)
     last = getattr(f, "last_service_date", None)
+    inspected = getattr(f, "last_inspected_date", None)
+    history = visit_dates.get(f.id) or {}
     return {
         "id": f.id,
         "ahu_id": getattr(f, "ahu_id", None),
@@ -63,6 +66,9 @@ def admin_filter_dict(f, completed_by_filter=None):
         "unit_price": json_unit_price(getattr(f, "unit_price", None)),
         "frequency_days": f.frequency_days,
         "last_service_date": last.isoformat() if last else None,
+        "last_inspected_date": inspected.isoformat() if inspected else None,
+        "changeout_dates": list(history.get("changeout_dates") or []),
+        "inspect_dates": list(history.get("inspect_dates") or []),
         "is_active": is_active,
         "changeouts_per_year": per_year,
         "changeouts_completed": completed_by_filter.get(f.id, 0),

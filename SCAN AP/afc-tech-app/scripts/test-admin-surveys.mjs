@@ -32,4 +32,12 @@ assert(jobs.includes("/admin/ahus?"), "job modal links to the Surveys AHU tab");
 assert(jobs.includes('qs.set("ahu"'), "job modal passes the AHU id");
 assert(jobs.includes("openAhuInSurveys"), "job number or AC name opens that AHU");
 
+assert(ahus.includes("askDeleteFilters"), "Surveys can delete selected filter line items");
+assert(ahus.includes("deleteAdminFilters"), "Surveys bulk-deletes checked filters, not whole AHUs");
+assert(ahus.includes("Check filter line items"), "Delete selected is scoped to checked rows");
+
+const filterInfo = readFileSync(new URL("../src/components/common/FilterInfo.jsx", import.meta.url), "utf8");
+assert(filterInfo.includes("Last Replaced"), "tech screen labels last replaced separately");
+assert(filterInfo.includes("last_inspected_date"), "tech screen shows last inspected");
+
 console.log("admin surveys tests passed");
