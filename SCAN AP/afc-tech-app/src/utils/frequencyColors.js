@@ -53,6 +53,17 @@ export function frequencyShortLabel(days) {
   return map[n] || `${n} DAY`;
 }
 
+/** Compact chip text so equal calendar cells stay one line. */
+export function frequencyChipLabel(days) {
+  const n = Number(days);
+  if (n === 365) return "1y";
+  if (n === 540) return "18m";
+  if (n === 730) return "2y";
+  if (n === 1095) return "3y";
+  if (Number.isFinite(n) && n > 0) return `${n}d`;
+  return "";
+}
+
 export const MONTH_SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
 export const MONTH_LABELS = [

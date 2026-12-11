@@ -1,6 +1,6 @@
 import { readFileSync } from "fs";
-import { monthsForFilter, buildFrequencyCalendar, slicesForMonth, frequenciesForMonth, cellKey, monthKey } from "../src/utils/hospitalFrequencyCalendar.js";
-import { frequencyColor, frequencyShortLabel } from "../src/utils/frequencyColors.js";
+import { monthsForFilter, buildFrequencyCalendar, slicesForMonth, frequenciesForMonth, cellKey, monthKey, isCalendarMonthNow, maxMonthSlices } from "../src/utils/hospitalFrequencyCalendar.js";
+import { frequencyColor, frequencyShortLabel, frequencyChipLabel } from "../src/utils/frequencyColors.js";
 
 function assert(cond, message) {
   if (!cond) throw new Error(message);
@@ -58,17 +58,30 @@ assert(cellKey(1, "2026-01", 90) === "1:2026-01:90", "check key includes the 24-
 
 assert(frequencyColor(30) === "#FFFF99", "30-day yellow");
 assert(frequencyShortLabel(730) === "2 YEARS", "2-year short label");
+assert(frequencyChipLabel(90) === "90d", "chip label stays one line");
+assert(frequencyChipLabel(365) === "1y", "year chip is compact");
+assert(isCalendarMonthNow({ year: 2026, month: 12 }, new Date(2026, 11, 11)), "December 2026 is current");
+assert(!isCalendarMonthNow({ year: 2026, month: 1 }, new Date(2026, 11, 11)), "January is not current in December");
+assert(
+  maxMonthSlices(
+    [{ cells: { "2026-01": [30, 90], "2026-02": [30] } }],
+    [{ key: "2026-01" }, { key: "2026-02" }]
+  ) === 2,
+  "row height uses the busiest month"
+);
 
 const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
-assert(css.includes("flex-direction: column"), "month square splits with a horizontal cut");
-assert(css.includes("inset 0 1px 0"), "stacked cadences share a horizontal seam");
-assert(!/\.freq-cal \{[^}]*min-width:\s*100%/.test(css), "calendar does not dump leftover width into hospital names");
+assert(css.includes("display: contents"), "rows join one shared calendar grid");
+assert(css.includes("flex: 0 0 var(--freq-slot)"), "cadence chips keep a fixed height");
+assert(css.includes("repeat(var(--freq-months), minmax(0, 1fr))"), "month columns are equal");
+assert(css.includes("--freq-name: 11.5rem"), "hospital names use a fixed gutter");
 assert(!/\.freq-cal \{[^}]*width:\s*max-content/.test(css), "calendar is not shrink-wrapped to month squares");
-assert(/\.freq-cal-row \{[^}]*width:\s*100%/.test(css), "calendar rows span the accordion");
+assert(!css.includes("flex: 1 1 0"), "chips do not stretch to fill leftover cell height");
 
 const calJsx = readFileSync(new URL("../src/components/admin/HospitalFrequencyCalendar.jsx", import.meta.url), "utf8");
 assert(calJsx.includes("freq-cal-row"), "calendar rows are a full-width grid");
-assert(calJsx.includes("max-content repeat("), "name column sizes to the hospital names");
-assert(calJsx.includes("minmax(0, 1fr)"), "month columns share leftover width");
+assert(calJsx.includes("--freq-months"), "one parent grid owns the month count");
+assert(calJsx.includes("minmax(0, 1fr)") === false, "rows no longer size month columns independently");
+assert(calJsx.includes("max-content repeat(") === false, "name column is not max-content per row");
 
 console.log("hospitalFrequencyCalendar tests passed");

@@ -151,3 +151,21 @@ export function frequenciesForMonth(hospitals, key) {
   }
   return [...found].sort((a, b) => a - b);
 }
+
+export function isCalendarMonthNow(month, now = new Date()) {
+  if (!month) return false;
+  const year = Number(month.year);
+  const num = Number(month.month);
+  return year === now.getFullYear() && num === now.getMonth() + 1;
+}
+
+export function maxMonthSlices(hospitals, months) {
+  let max = 0;
+  for (const row of hospitals || []) {
+    for (const month of months || []) {
+      const n = slicesForMonth(row, month.key).length;
+      if (n > max) max = n;
+    }
+  }
+  return max;
+}

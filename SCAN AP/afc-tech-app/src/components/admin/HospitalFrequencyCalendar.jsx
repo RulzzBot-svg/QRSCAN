@@ -1,9 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { getFrequencyCalendar } from "../../api/admin";
-import { calendarFrequencyColor, frequencyShortLabel } from "../../utils/frequencyColors";
-import { cellKey, slicesForMonth } from "../../utils/hospitalFrequencyCalendar";
+import {
+  calendarFrequencyColor,
+  frequencyChipLabel,
+  frequencyShortLabel,
+} from "../../utils/frequencyColors";
+import {
+  cellKey,
+  isCalendarMonthNow,
+  maxMonthSlices,
+  slicesForMonth,
+} from "../../utils/hospitalFrequencyCalendar";
 
 const CHECKS_KEY = "adminFreqCalendarChecks";
+const MIN_SLOTS = 3;
 
 function loadChecks() {
   try {
@@ -17,7 +27,7 @@ function loadChecks() {
 
 function CheckMark() {
   return (
-    <svg viewBox="0 0 20 20" className="w-3 h-3" aria-hidden="true">
+    <svg viewBox="0 0 20 20" className="w-3 h-3 shrink-0" aria-hidden="true">
       <path
         fill="none"
         stroke="#14532d"
@@ -95,8 +105,11 @@ export default function HospitalFrequencyCalendar() {
   const safeYearIndex = Math.min(yearIndex, Math.max(yearGroups.length - 1, 0));
   const currentYear = yearGroups[safeYearIndex] || null;
   const visibleMonths = currentYear?.months || [];
+  const hospitals = display?.hospitals || [];
+  const slotCount = Math.max(MIN_SLOTS, maxMonthSlices(hospitals, visibleMonths));
   const calGridStyle = {
-    gridTemplateColumns: `max-content repeat(${Math.max(visibleMonths.length, 1)}, minmax(0, 1fr))`,
+    "--freq-months": Math.max(visibleMonths.length, 1),
+    "--freq-slots": slotCount,
   };
 
   const toggle = (hospitalId, key, freq) => {
@@ -130,8 +143,8 @@ export default function HospitalFrequencyCalendar() {
         <div className="border-t border-base-300">
           <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-3 pb-2">
             <p className="text-xs text-base-content/60">
-              Each month is one square. If a hospital has more than one cadence that month, the square splits across.
-              Click a color to check it off.
+              Months share one grid: equal columns, equal rows. Each cadence is the same size chip,
+              stacked from the top. Click a color to check it off.
             </p>
             <div className="flex items-center gap-1">
               <button
@@ -184,24 +197,31 @@ export default function HospitalFrequencyCalendar() {
             </div>
           ) : display ? (
             <div className="freq-cal-wrap px-2 pb-3">
-              <div className="freq-cal">
-                <div className="freq-cal-row is-head" style={calGridStyle}>
-                  <div className="name-col">HOSPITAL</div>
-                  {visibleMonths.map((m) => (
-                    <div key={m.key} className="month-h">
-                      {m.label}
-                    </div>
-                  ))}
+              <div className="freq-cal" style={calGridStyle}>
+                <div className="freq-cal-row is-head">
+                  <div className="name-col">Hospital</div>
+                  {visibleMonths.map((m) => {
+                    const now = isCalendarMonthNow(m);
+                    return (
+                      <div key={m.key} className={`month-h ${now ? "is-now" : ""}`}>
+                        <span className={now ? "month-now-mark" : ""}>{m.label}</span>
+                      </div>
+                    );
+                  })}
                 </div>
-                {(display.hospitals || []).map((row) => (
-                  <div key={row.id ?? row.name} className="freq-cal-row" style={calGridStyle}>
+                {hospitals.map((row) => (
+                  <div key={row.id ?? row.name} className="freq-cal-row">
                     <div className="name-col" title={row.name}>
                       {row.name}
                     </div>
                     {visibleMonths.map((m) => {
                       const slices = slicesForMonth(row, m.key);
+                      const now = isCalendarMonthNow(m);
                       return (
-                        <div key={`${row.id}-${m.key}`} className="cell">
+                        <div
+                          key={`${row.id}-${m.key}`}
+                          className={`cell ${now ? "is-now" : ""}`}
+                        >
                           <div className={`freq-month ${slices.length ? "" : "is-empty"}`}>
                             {slices.map((freq) => {
                               const checked = Boolean(checks[cellKey(row.id, m.key, freq)]);
@@ -216,6 +236,7 @@ export default function HospitalFrequencyCalendar() {
                                   title={`${row.name} · ${m.label} ${m.year} · ${frequencyShortLabel(freq)}`}
                                   onClick={() => toggle(row.id, m.key, freq)}
                                 >
+                                  <span className="freq-slice-label">{frequencyChipLabel(freq)}</span>
                                   {checked ? <CheckMark /> : null}
                                 </button>
                               );
