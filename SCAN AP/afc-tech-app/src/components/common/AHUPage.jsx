@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { getAHUsForHospital } from "../../api/hospitals";
+import { getHospitalDpsUnits } from "../../api/hospitals";
 import { API } from "../../api/api";
 import { dbPromise } from "../../offline/db";
 import { formatDate } from "../../utils/dates";
+import UnitDpsStages from "./UnitDpsStages";
 
 function AHUPage() {
   const { hospitalId, buildingId } = useParams();
@@ -12,11 +13,31 @@ function AHUPage() {
   const [search, setSearch] = useState("");
   const [visible, setVisible] = useState(6);
   const [ahus, setAhus] = useState([]);
+  const [dpsByAhu, setDpsByAhu] = useState({});
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all"); // all | Overdue | Due Soon | Completed | Pending
   const [minFilters, setMinFilters] = useState("");
   const [nextFrom, setNextFrom] = useState("");
   const [nextTo, setNextTo] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    getHospitalDpsUnits(hospitalId)
+      .then((res) => {
+        if (cancelled) return;
+        const map = {};
+        for (const row of res.data?.ahus || []) {
+          map[row.id] = row.filters || [];
+        }
+        setDpsByAhu(map);
+      })
+      .catch(() => {
+        if (!cancelled) setDpsByAhu({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hospitalId]);
 
   useEffect(() => {
     setLoading(true);
@@ -134,7 +155,7 @@ function AHUPage() {
           AHU Units
         </h1>
         <p className="text-sm text-base-content/70">
-          Hospital ID: {hospitalId}
+          Hospital ID: {hospitalId}. Last initial and final DPS is on each unit.
         </p>
 
         {/* Search */}
@@ -176,7 +197,9 @@ function AHUPage() {
         {/* AHU Cards */}
         {!loading && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filtered.slice(0, visible).map((ahu) => (
+            {filtered.slice(0, visible).map((ahu) => {
+              const dpsStages = dpsByAhu[ahu.id] || dpsByAhu[String(ahu.id)];
+              return (
               <div
                 key={ahu.id}
                 onClick={() => navigate(`/FilterInfo/${ahu.id}`, { state: { hospitalId, buildingId } })}
@@ -193,6 +216,8 @@ function AHUPage() {
                         <p className="text-sm text-base-content/70">
                           📍 {ahu.location || "Unknown location"}
                         </p>
+
+                      {dpsStages ? <UnitDpsStages filters={dpsStages} /> : null}
 
                       <div className="mt-2 flex items-center gap-2 flex-wrap">
                         {ahu.overdue_count > 0 ? (
@@ -243,7 +268,8 @@ function AHUPage() {
 
                 </div>
               </div>
-            ))}
+            );
+            })}
 
             {/* Empty State */}
             {filtered.length === 0 && (

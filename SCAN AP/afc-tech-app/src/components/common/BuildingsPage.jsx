@@ -61,12 +61,6 @@ function BuildingsPage() {
         >
           ⬅ Back to Hospitals
         </button>
-        <button
-          className="btn btn-outline btn-sm"
-          onClick={() => navigate(`/tech/dps/${hospitalId}`)}
-        >
-          Unit DPS
-        </button>
       </div>
 
       <h1 className="text-3xl font-bold text-primary mb-1">Buildings</h1>
