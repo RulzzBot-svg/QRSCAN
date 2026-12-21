@@ -136,33 +136,12 @@ export default function App() {
               </div>
 
               <p className="text-sm text-base-content/70 mb-3 leading-snug">
-                If the QR label is missing or the camera has issues, browse hospitals manually
-                and pick the AHU.
+                If the QR label is missing or the camera has issues, browse hospitals and pick the
+                AHU. Each unit shows last initial and final DPS.
               </p>
 
               <button className="btn btn-outline w-full" onClick={() => navigate("/hospitals")}>
                 🏥 Choose Hospital & AHU
-              </button>
-            </div>
-          </div>
-
-          <div className="card bg-base-100 border border-base-300 shadow-sm">
-            <div className="card-body p-4">
-              <div className="flex justify-between items-center mb-2">
-                <h2 className="card-title text-base">Unit DPS list</h2>
-                <span className="badge rounded-2xl badge-ghost text-xs">View only</span>
-              </div>
-
-              <p className="text-sm text-base-content/70 mb-3 leading-snug">
-                Long list of every AHU, grouped by building, with last initial and final DPS per
-                filter stage.
-              </p>
-
-              <button
-                className="btn btn-outline w-full"
-                onClick={() => navigate("/hospitals?view=dps")}
-              >
-                📋 View Unit DPS
               </button>
             </div>
           </div>
