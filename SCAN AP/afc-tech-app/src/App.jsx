@@ -136,8 +136,8 @@ export default function App() {
               </div>
 
               <p className="text-sm text-base-content/70 mb-3 leading-snug">
-                If the QR label is missing or the camera has issues, browse hospitals and pick the
-                AHU. Each unit shows last initial and final DPS.
+                If the QR label is missing or the camera has issues, browse hospitals manually
+                and pick the AHU.
               </p>
 
               <button className="btn btn-outline w-full" onClick={() => navigate("/hospitals")}>
