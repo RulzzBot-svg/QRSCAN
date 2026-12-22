@@ -268,6 +268,15 @@ function HospitalCards() {
                 >
                   View Buildings
                 </button>
+                <button
+                  className="btn btn-outline btn-sm w-full mb-2"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate(`/tech/dps/${hospital.id}`);
+                  }}
+                >
+                  Unit DPS
+                </button>
                 {navigator.onLine ? (
                 <button
                   className="btn btn-sm"
@@ -287,12 +296,6 @@ function HospitalCards() {
                 ) : (
                   <p className="text-xs text-base-content/60">Already on this phone. Open buildings to work.</p>
                 )}
-                <button
-                  className="btn btn-success btn-sm w-full mt-2"
-                  onClick={(e) => { e.stopPropagation(); navigate(`/tech/signoff?h=${hospital.id}`); }}
-                >
-                  Tech Sign-off
-                </button>
 
               </div>
             </div>
